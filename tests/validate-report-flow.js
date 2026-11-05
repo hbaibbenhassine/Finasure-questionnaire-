@@ -5,6 +5,7 @@ const vm = require("node:vm");
 const storage = new Map();
 let assessmentPayload;
 let recommendationPayload;
+let appointmentPayload;
 const context = {
   console,
   crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
@@ -33,6 +34,10 @@ context.FinasureSupabase = {
       if (name === "save_assessment_recommendations") {
         recommendationPayload = args.p_recommendations;
         return { data: true, error: null };
+      }
+      if (name === "request_appointment") {
+        appointmentPayload = args;
+        return { data: "33333333-3333-4333-8333-333333333333", error: null };
       }
       throw new Error(`RPC inattendue: ${name}`);
     }
@@ -67,6 +72,38 @@ for (const file of ["questionnaire-data.js", "storage.js", "calcul.js", "assessm
   if (recommendationPayload.length !== 11) throw new Error("Recommandations incomplètes.");
   if (recommendationPayload.filter((item) => item.is_strength).length !== 3) throw new Error("Forces incorrectes.");
   if (recommendationPayload.filter((item) => item.is_priority).length !== 3) throw new Error("Priorités incorrectes.");
+
+  const calculated = context.FinasureCalcul.calculate(data, state.answers);
+  const fallbackState = context.FinasureStorage.empty();
+  fallbackState.answers = { ...state.answers };
+  fallbackState.client = { ...state.client };
+  fallbackState.questionnaireCompleted = true;
+  fallbackState.completedAt = new Date().toISOString();
+  fallbackState.results = {
+    globalScore: calculated.globalScore,
+    percentage: calculated.percentage,
+    globalLevel: calculated.globalLevel,
+    dimensionScores: Object.fromEntries(calculated.dimensions.map((item) => [item.id, item.score])),
+    strengths: calculated.strengths.map((item) => item.id),
+    priorities: calculated.priorities.map((item) => item.id)
+  };
+  delete context.FinasureCalcul;
+  assessmentPayload = null;
+  const fallbackResult = await context.FinasureAssessmentSync.syncAssessment(fallbackState, {
+    reportRequested: true
+  });
+  if (!fallbackResult.synced) throw new Error("Synchronisation sans moteur de calcul échouée.");
+  if (assessmentPayload.dimensions.some((item) => item.score < 1 || item.score > 5)) {
+    throw new Error("Un score de dimension hors limites a été transmis à Supabase.");
+  }
+  const appointmentResult = await context.FinasureAssessmentSync.syncAppointment(fallbackState, {
+    date: "2026-11-20",
+    time: "10:00",
+    reason: "Test rendez-vous"
+  });
+  if (!appointmentResult.synced || appointmentPayload.p_date !== "2026-11-20") {
+    throw new Error("Synchronisation du rendez-vous échouée.");
+  }
 
   const edge = fs.readFileSync(
     path.resolve(__dirname, "../supabase/functions/send-erm-report/index.ts"),

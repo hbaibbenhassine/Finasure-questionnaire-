@@ -21,6 +21,27 @@
     return state.syncKey;
   }
 
+  function normalizeDimensionResults(state, results) {
+    const storedScores = state.results?.dimensionScores || {};
+    const source = Array.isArray(results.dimensions)
+      ? results.dimensions
+      : window.FINASURE_ERM_DATA?.dimensions || [];
+
+    return source.map((item) => {
+      const score = Number(item.score ?? storedScores[item.id]);
+      if (!Number.isFinite(score) || score < 1 || score > 5) {
+        throw new RangeError(`Score de dimension invalide pour ${item.name || item.id}.`);
+      }
+      const level = item.level || window.FinasureMaturity?.getMaturityLevel(score)?.label || "";
+      return {
+        ...item,
+        score,
+        level,
+        priorityIndex: Number(item.priorityIndex ?? ((5 - score) * Number(item.weight || 0)))
+      };
+    });
+  }
+
   function buildPayload(state, options) {
     const questions = getQuestions();
     const calculated = window.FinasureCalcul?.calculate(
@@ -29,11 +50,10 @@
     );
     const results = calculated || state.results || {};
     const client = state.client || {};
-    const dimensions = Array.isArray(results.dimensions)
-      ? results.dimensions
-      : window.FINASURE_ERM_DATA?.dimensions || [];
-    const strengthIds = new Set((results.strengths || []).map((item) => item.id));
-    const priorityIds = new Set((results.priorities || []).map((item) => item.id));
+    const dimensions = normalizeDimensionResults(state, results);
+    const resultId = (item) => typeof item === "object" ? item.id : item;
+    const strengthIds = new Set((results.strengths || []).map(resultId));
+    const priorityIds = new Set((results.priorities || []).map(resultId));
 
     return {
       idempotency_key: ensureSyncKey(state),
@@ -74,10 +94,10 @@
       dimensions: dimensions.map((item) => ({
         dimension_id: item.id,
         dimension_name: item.name,
-        score: Number(item.score || 0),
+        score: item.score,
         weight: Number(item.weight || 0),
-        level: item.level || "",
-        priority_index: Number(item.priorityIndex || 0)
+        level: item.level,
+        priority_index: item.priorityIndex
       })),
       recommendations: dimensions.map((item) => {
         const recommendation = item.recommendations?.[item.level] || {};
