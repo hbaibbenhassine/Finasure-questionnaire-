@@ -69,6 +69,10 @@ const questionnaireV2Migration = fs.readFileSync(
   path.join(root, "supabase/migrations/202609170001_questionnaire_v2.sql"),
   "utf8"
 );
+const durableAppointmentsMigration = fs.readFileSync(
+  path.join(root, "supabase/migrations/202611090001_durable_appointments.sql"),
+  "utf8"
+);
 for (const required of ["<> 22", "between 1 and 22", "between 1 and 3"]) {
   if (!questionnaireV2Migration.includes(required)) {
     throw new Error(`Validation serveur V2 absente: ${required}`);
@@ -105,5 +109,15 @@ if (!fs.existsSync(path.join(root, "supabase/functions/send-erm-report/index.ts"
 }
 if (!fs.existsSync(path.join(root, "verification-email.html"))) {
   throw new Error("Page de vérification OTP absente.");
+}
+for (const required of [
+  "on delete set null",
+  "company_name",
+  "contact_email",
+  "status <> 'cancelled'"
+]) {
+  if (!durableAppointmentsMigration.includes(required)) {
+    throw new Error(`Persistance durable des rendez-vous absente: ${required}`);
+  }
 }
 console.log("Validation réussie : données, calculs, pages admin et migration.");
