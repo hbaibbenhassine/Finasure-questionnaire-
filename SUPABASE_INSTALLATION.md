@@ -51,6 +51,22 @@ doublons. En cas de coupure réseau, le parcours continue avec la copie locale.
 Les téléchargements de rapport et demandes de rendez-vous alimentent ensuite
 l’historique.
 
+## Éviter la mise en pause (plan Free)
+
+Sur le plan Free, Supabase met le projet en pause après une semaine sans
+activité. La tâche GitHub Actions `.github/workflows/supabase-keep-alive.yml`
+appelle `public.keep_alive()` le lundi et le jeudi.
+
+1. Dans **SQL Editor**, exécuter
+   `supabase/migrations/202612140001_keep_alive.sql`.
+2. Pousser le dépôt sur GitHub.
+3. Dans **GitHub > Actions > Supabase keep-alive**, cliquer sur
+   **Run workflow** et vérifier que l’exécution est verte.
+
+Test local : `node tools/supabase-keep-alive.js`. Si l’exécution échoue,
+GitHub envoie un e-mail : vérifier dans Supabase que le projet n’est pas déjà en
+pause. Limite : le plan Free ne fournit pas de sauvegardes téléchargeables.
+
 ## Checklist avant données réelles
 
 - Remplacer les valeurs `COLLER_ICI_...` dans `js/supabase-config.js`.

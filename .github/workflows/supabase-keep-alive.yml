@@ -1,0 +1,34 @@
+name: Supabase keep-alive
+
+# Plan Free : Supabase met le projet en pause après une semaine sans activité.
+# Cette tâche appelle public.keep_alive() le lundi et le jeudi (écart maximal : 4 jours).
+# En cas d'échec (projet déjà en pause, migration absente), GitHub envoie un e-mail.
+on:
+  schedule:
+    - cron: "23 6 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Appeler Supabase
+        run: node tools/supabase-keep-alive.js
+
+      - name: Garder la tâche planifiée active
+        # GitHub désactive les tâches planifiées d'un dépôt public après 60 jours
+        # sans commit. Réactiver la tâche à chaque passage évite cette coupure.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --silent --show-error -X PUT \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/supabase-keep-alive.yml/enable"
